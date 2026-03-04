@@ -3,10 +3,14 @@ import { ReasonManager } from './reasonManager';
 import { DecisionHistory } from './decisionHistory';
 import { CodeReasonProvider } from './explorerProvider';
 import { generateExplanation } from './aiSuggestion';
+import { registerHoverProvider } from './hoverProvider';
 
 export function activate(context: vscode.ExtensionContext) {
     const explorerProvider = new CodeReasonProvider();
     vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
+    
+    // register hover provider
+    context.subscriptions.push(registerHoverProvider());
 
     // Command: Add Code Reason
     const addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
