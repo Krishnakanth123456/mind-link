@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ReasonManager, CodeReason } from './reasonManager';
+import { ReasonManager } from './reasonManager';
 
 export class CodeReasonProvider implements vscode.TreeDataProvider<CodeReasonItem> {
     private _onDidChangeTreeData: vscode.EventEmitter<CodeReasonItem | undefined | null | void> = new vscode.EventEmitter<CodeReasonItem | undefined | null | void>();
