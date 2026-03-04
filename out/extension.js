@@ -37,7 +37,6 @@ exports.activate = activate;
 exports.deactivate = deactivate;
 const vscode = __importStar(require("vscode"));
 const reasonManager_1 = require("./reasonManager");
-const decisionHistory_1 = require("./decisionHistory");
 const explorerProvider_1 = require("./explorerProvider");
 const aiSuggestion_1 = require("./aiSuggestion");
 const hoverProvider_1 = require("./hoverProvider");
@@ -65,7 +64,7 @@ function activate(context) {
         });
         if (!explanation)
             return;
-        await decisionHistory_1.DecisionHistory.updateOrAppend(editor.document, selection, explanation);
+        await reasonManager_1.DecisionHistory.updateOrAppend(editor.document, selection, explanation);
         explorerProvider.refresh();
     });
     // Command: Update Decision (History)
@@ -79,7 +78,7 @@ function activate(context) {
         });
         if (!explanation)
             return;
-        await decisionHistory_1.DecisionHistory.updateOrAppend(editor.document, editor.selection, explanation);
+        await reasonManager_1.DecisionHistory.updateOrAppend(editor.document, editor.selection, explanation);
         explorerProvider.refresh();
     });
     // Command: Generate Report
