@@ -126,7 +126,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(addReason, updateDecision, generateReport, showReasons, hoverProvider);
+    context.subscriptions.push(addReason, updateDecision, generateReport, showReasons);
 }
 
 export function deactivate() {}
