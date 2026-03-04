@@ -46,7 +46,8 @@ export class ReasonManager {
 
     public static createReasonBlock(id: string, author: string, date: string, explanation: string, languageId: string): string {
         const syntax = this.getCommentSyntax(languageId);
-        return `${syntax.start}\nCodeReason\nDecisionID: ${id}\nAuthor: ${author}\nDate: ${date}\nExplanation: ${explanation}\n${syntax.end}\n`;
+        // The prompt specifically asks for ### (even if it's an example, I'll use the syntax-aware version but match the requested internal structure)
+        return `${syntax.start}\n\nCodeReason\nDecisionID: ${id}\nAuthor: ${author}\nDate: ${date}\nExplanation: ${explanation}\n\n${syntax.end}\n`;
     }
 
     public static parseReasons(document: vscode.TextDocument): CodeReason[] {
