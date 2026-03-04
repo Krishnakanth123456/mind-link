@@ -25,14 +25,20 @@ export class ReasonManager {
             case 'c':
             case 'cpp':
             case 'csharp':
+            case 'go':
+            case 'rust':
                 return { start: '/*', end: '*/', line: '//' };
             case 'python':
-                return { start: '"""', end: '"""', line: '#' };
+            case 'ruby':
+            case 'perl':
+            case 'shellscript':
+                return { start: '###', end: '###', line: '#' };
             case 'html':
             case 'xml':
+            case 'markdown':
                 return { start: '<!--', end: '-->', line: '<!-- -->' };
-            case 'ruby':
-                return { start: '=begin', end: '=end', line: '#' };
+            case 'php':
+                return { start: '/*', end: '*/', line: '#' };
             default:
                 return { start: '/*', end: '*/', line: '//' };
         }
@@ -46,17 +52,19 @@ export class ReasonManager {
     public static parseReasons(document: vscode.TextDocument): CodeReason[] {
         const text = document.getText();
         const reasons: CodeReason[] = [];
-        // Match multi-line CodeReason blocks
-        const regex = /\/\*\r?\nCodeReason\r?\nDecisionID: (.*?)\r?\nAuthor: (.*?)\r?\nDate: (.*?)\r?\nExplanation: ([\s\S]*?)\r?\n\*\//g;
+        
+        // Multi-language parsing - looks for CodeReason markers
+        // Using a more flexible regex that matches start markers and markers inside the block
+        const regex = /(?:\/\*|###|<!--)\s*CodeReason\s*DecisionID:\s*(.*?)\s*Author:\s*(.*?)\s*Date:\s*(.*?)\s*Explanation:\s*([\s\S]*?)\s*(?:\*\/|###|-->)/g;
         
         let match;
         while ((match = regex.exec(text)) !== null) {
             const startPos = document.positionAt(match.index);
             const endPos = document.positionAt(match.index + match[0].length);
             reasons.push({
-                id: match[1],
-                author: match[2],
-                date: match[3],
+                id: match[1].trim(),
+                author: match[2].trim(),
+                date: match[3].trim(),
                 explanation: match[4].trim(),
                 line: startPos.line,
                 range: new vscode.Range(startPos, endPos)
@@ -67,19 +75,25 @@ export class ReasonManager {
 
     public static async generateReport(): Promise<string> {
         let report = '# Project CodeReason Report\n\n';
-        const files = await vscode.workspace.findFiles('**/*.{js,ts,py,java,cpp,c,cs,html}', '**/node_modules/**');
+        report += `Generated on: ${new Date().toLocaleDateString()}\n\n`;
+        
+        const files = await vscode.workspace.findFiles('**/*.{js,ts,py,java,cpp,c,cs,go,rs,html,php}', '**/node_modules/**');
         
         for (const file of files) {
-            const document = await vscode.workspace.openTextDocument(file);
-            const reasons = this.parseReasons(document);
-            if (reasons.length > 0) {
-                report += `## File: ${vscode.workspace.asRelativePath(file)}\n\n`;
-                for (const reason of reasons) {
-                    report += `### Decision ${reason.id}\n`;
-                    report += `- **Author**: ${reason.author}\n`;
-                    report += `- **Date**: ${reason.date}\n`;
-                    report += `- **Reason**: ${reason.explanation}\n\n`;
+            try {
+                const document = await vscode.workspace.openTextDocument(file);
+                const reasons = this.parseReasons(document);
+                if (reasons.length > 0) {
+                    report += `## File: ${vscode.workspace.asRelativePath(file)}\n\n`;
+                    for (const reason of reasons) {
+                        report += `### Decision ${reason.id}\n`;
+                        report += `- **Author**: ${reason.author}\n`;
+                        report += `- **Date**: ${reason.date}\n`;
+                        report += `- **Explanation**: ${reason.explanation}\n\n`;
+                    }
                 }
+            } catch (err) {
+                console.error(`Failed to parse file ${file.fsPath}:`, err);
             }
         }
         return report;
