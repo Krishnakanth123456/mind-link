@@ -13,7 +13,7 @@ export class CodeReasonProvider implements vscode.TreeDataProvider<CodeReasonIte
         return element;
     }
 
-    async getChildren(element?: CodeReasonItem): Promise<CodeReasonItem[]> {
+    async getChildren(_element?: CodeReasonItem): Promise<CodeReasonItem[]> {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             return [];
