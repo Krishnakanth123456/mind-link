@@ -46,7 +46,7 @@ export class ReasonManager {
 
     public static createReasonBlock(id: string, author: string, date: string, explanation: string, languageId: string): string {
         const syntax = this.getCommentSyntax(languageId);
-        // The prompt specifically asks for ### (even if it's an example, I'll use the syntax-aware version but match the requested internal structure)
+        // Using requested format: syntax-aware with blank lines
         return `${syntax.start}\n\nCodeReason\nDecisionID: ${id}\nAuthor: ${author}\nDate: ${date}\nExplanation: ${explanation}\n\n${syntax.end}\n`;
     }
 
@@ -55,7 +55,6 @@ export class ReasonManager {
         const reasons: CodeReason[] = [];
         
         // Multi-language parsing - looks for CodeReason markers
-        // Using a more flexible regex that matches start markers and markers inside the block
         const regex = /(?:\/\*|###|<!--)\s*CodeReason\s*DecisionID:\s*(.*?)\s*Author:\s*(.*?)\s*Date:\s*(.*?)\s*Explanation:\s*([\s\S]*?)\s*(?:\*\/|###|-->)/g;
         
         let match;
@@ -98,5 +97,58 @@ export class ReasonManager {
             }
         }
         return report;
+    }
+}
+
+export class DecisionHistory {
+    public static async updateOrAppend(document: vscode.TextDocument, selection: vscode.Selection, explanation: string) {
+        const text = document.getText();
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) return;
+
+        const lineBefore = selection.start.line > 0 ? selection.start.line - 1 : 0;
+        const lineTextBefore = document.lineAt(lineBefore).text;
+
+        const reasons = ReasonManager.parseReasons(document);
+        const existingReason = reasons.find(r => 
+            r.range.contains(selection.start) || 
+            (r.range.end.line === lineBefore && (lineTextBefore.includes('*/') || lineTextBefore.includes('###') || lineTextBefore.includes('-->')))
+        );
+
+        if (existingReason) {
+            const date = new Date().toISOString().split('T')[0];
+            const newHistoryEntry = `${date} - ${explanation}\n`;
+            
+            const historyRegex = /(?:\/\*|###|<!--)\s*CodeDecision History\s*-*\s*([\s\S]*?)\s*(?:\*\/|###|-->)/;
+            const match = text.match(historyRegex);
+
+            if (match) {
+                const syntax = ReasonManager.getCommentSyntax(document.languageId);
+                const currentHistory = match[0];
+                const newHistory = currentHistory.replace(syntax.end, `${newHistoryEntry}${syntax.end}`);
+                
+                await editor.edit(editBuilder => {
+                    const startPos = document.positionAt(match.index!);
+                    const endPos = document.positionAt(match.index! + match[0].length);
+                    editBuilder.replace(new vscode.Range(startPos, endPos), newHistory);
+                });
+            } else {
+                const syntax = ReasonManager.getCommentSyntax(document.languageId);
+                const historyBlock = `\n${syntax.start}\nCodeDecision History\n--------------------\n${newHistoryEntry}${syntax.end}\n`;
+                
+                await editor.edit(editBuilder => {
+                    editBuilder.insert(existingReason.range.end, historyBlock);
+                });
+            }
+        } else {
+            const id = Math.random().toString(36).substr(2, 9).toUpperCase();
+            const author = await ReasonManager.getAuthor();
+            const date = new Date().toISOString().split('T')[0];
+            const block = ReasonManager.createReasonBlock(id, author, date, explanation, document.languageId);
+            
+            await editor.edit(editBuilder => {
+                editBuilder.insert(new vscode.Position(selection.start.line, 0), block);
+            });
+        }
     }
 }
