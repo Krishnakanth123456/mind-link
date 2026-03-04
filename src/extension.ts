@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { ReasonManager } from './reasonManager';
 import { DecisionHistory } from './decisionHistory';
 import { CodeReasonProvider } from './explorerProvider';
-import { getSuggestedExplanation } from './aiSuggestion';
+import { generateExplanation } from './aiSuggestion';
 
 export function activate(context: vscode.ExtensionContext) {
     const explorerProvider = new CodeReasonProvider();
@@ -20,15 +20,10 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         const code = editor.document.getText(selection);
-        let suggestion = '';
-        
-        const aiEnabled = vscode.workspace.getConfiguration('codereason').get('aiEnabled', true);
-        if (aiEnabled) {
-            suggestion = await getSuggestedExplanation(code);
-        }
+        const suggestion = generateExplanation(code);
 
         const explanation = await vscode.window.showInputBox({
-            prompt: 'Why was this code written?',
+            prompt: 'Edit the explanation if needed',
             value: suggestion,
             placeHolder: 'Enter reasoning here...'
         });
