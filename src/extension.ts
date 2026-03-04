@@ -79,24 +79,6 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    // Hover Provider
-    const hoverProvider = vscode.languages.registerHoverProvider({ scheme: 'file' }, {
-        provideHover(document, position) {
-            const reasons = ReasonManager.parseReasons(document);
-            const reason = reasons.find(r => r.range.contains(position));
-            if (reason) {
-                const markdown = new vscode.MarkdownString();
-                markdown.appendMarkdown(`**CodeReason Explanation:**\n\n`);
-                markdown.appendMarkdown(`${reason.explanation}\n\n`);
-                markdown.appendMarkdown(`---\n`);
-                markdown.appendMarkdown(`*Author: ${reason.author}*\n\n`);
-                markdown.appendMarkdown(`*Date: ${reason.date}*`);
-                return new vscode.Hover(markdown);
-            }
-            return null;
-        }
-    });
-
     // Silo Detection & Change Alert
     vscode.workspace.onDidSaveTextDocument(document => {
         if (vscode.workspace.getConfiguration('codereason').get('siloDetection')) {
