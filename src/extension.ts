@@ -1,159 +1,143 @@
 import * as vscode from 'vscode';
 import { ReasonManager, CodeReason } from './reasonManager';
+import { DecisionHistory } from './decisionHistory';
 import { CodeReasonProvider } from './explorerProvider';
-import { CodeReasonHoverProvider } from './hoverProvider';
-import * as os from 'os';
+import { getSuggestedExplanation } from './aiSuggestion';
 
 export function activate(context: vscode.ExtensionContext) {
-  const reasonManager = new ReasonManager(context);
-  const explorerProvider = new CodeReasonProvider(reasonManager);
-  
-  vscode.window.registerTreeDataProvider('codereason-explorer-view', explorerProvider);
-  vscode.languages.registerHoverProvider('*', new CodeReasonHoverProvider(reasonManager));
+    const explorerProvider = new CodeReasonProvider();
+    vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
 
-  // Decorator for highlighting
-  const decorationType = vscode.window.createTextEditorDecorationType({
-    backgroundColor: 'rgba(255, 255, 0, 0.2)', // Soft decoration color
-    isWholeLine: true,
-    fontStyle: 'italic',
-    color: 'rgba(255, 255, 255, 0.8)'
-  });
+    // Command: Add Code Reason
+    const addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) return;
 
-  function updateDecorations(editor: vscode.TextEditor) {
-    const text = editor.document.getText();
-    const decorations: vscode.DecorationOptions[] = [];
-    const regex = /CodeReason\s+ID:(\S+)/g;
-    let match;
-    while ((match = regex.exec(text)) !== null) {
-      const startPos = editor.document.positionAt(match.index);
-      const endPos = editor.document.positionAt(match.index + match[0].length);
-      const decoration = { range: new vscode.Range(startPos, endPos) };
-      decorations.push(decoration);
-    }
-    editor.setDecorations(decorationType, decorations);
-  }
+        const selection = editor.selection;
+        if (selection.isEmpty) {
+            vscode.window.showWarningMessage('Please select the code block you want to explain.');
+            return;
+        }
 
-  vscode.window.onDidChangeActiveTextEditor(editor => {
-    if (editor) {
-      updateDecorations(editor);
-    }
-  }, null, context.subscriptions);
+        const code = editor.document.getText(selection);
+        const suggestion = await getSuggestedExplanation(code);
 
-  vscode.workspace.onDidChangeTextDocument(event => {
-    if (vscode.window.activeTextEditor && event.document === vscode.window.activeTextEditor.document) {
-      updateDecorations(vscode.window.activeTextEditor);
-    }
-  }, null, context.subscriptions);
+        const explanation = await vscode.window.showInputBox({
+            prompt: 'Why was this code written?',
+            value: suggestion,
+            placeHolder: 'Enter reasoning here...'
+        });
 
-  // Command: Add Code Reason
-  let addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
-    const editor = vscode.window.activeTextEditor;
-    if (!editor) {
-      return;
-    }
+        if (!explanation) return;
 
-    const selection = editor.selection;
-    if (selection.isEmpty) {
-      vscode.window.showWarningMessage('Please select the code block you want to explain.');
-      return;
-    }
-
-    const explanation = await vscode.window.showInputBox({
-      prompt: 'Why was this code written?',
-      placeHolder: 'Enter reasoning here...'
+        await DecisionHistory.updateOrAppend(editor.document, selection, explanation);
+        explorerProvider.refresh();
     });
 
-    if (!explanation) {
-      return;
-    }
+    // Command: Update Decision (History)
+    const updateDecision = vscode.commands.registerCommand('codereason.updateDecision', async () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor) return;
 
-    const author = os.userInfo().username || 'Unknown';
-    const date = new Date().toISOString().split('T')[0];
-    const id = Math.random().toString(36).substring(2, 9);
-    const syntax = reasonManager.getCommentSyntax(editor.document.languageId);
+        const explanation = await vscode.window.showInputBox({
+            prompt: 'Update the reasoning/decision history:',
+            placeHolder: 'e.g., Retry count reduced to improve performance'
+        });
 
-    const comment = 
-`${syntax.start}
-${syntax.mid}CodeReason ID:${id}
-${syntax.mid}Purpose:
-${syntax.mid}Author: ${author}
-${syntax.mid}Date: ${date}
-${syntax.mid}Explanation: ${explanation}
-${syntax.end}\n`;
+        if (!explanation) return;
 
-    await editor.edit(editBuilder => {
-      editBuilder.insert(selection.start, comment);
+        await DecisionHistory.updateOrAppend(editor.document, editor.selection, explanation);
+        explorerProvider.refresh();
     });
 
-    const newReason: CodeReason = {
-      id,
-      file: vscode.workspace.asRelativePath(editor.document.fileName),
-      line: selection.start.line + 1,
-      reason: explanation,
-      author,
-      date
-    };
-
-    reasonManager.addReason(newReason);
-    explorerProvider.refresh();
-    updateDecorations(editor);
-  });
-
-  // Command: Refresh
-  let refreshExplorer = vscode.commands.registerCommand('codereason.refreshExplorer', () => {
-    explorerProvider.refresh();
-  });
-
-  // Command: Edit Reason
-  let editReason = vscode.commands.registerCommand('codereason.editReason', async (item) => {
-    let id: string | undefined;
-    if (item && item.reason) {
-      id = item.reason.id;
-    } else {
-      // Logic for editing when triggered from context or somewhere else without direct item
-    }
-
-    if (!id) {
-       return;
-    }
-
-    const newExplanation = await vscode.window.showInputBox({
-      prompt: 'Modify the explanation:',
-      value: reasonManager.getAllReasons().find(r => r.id === id)?.reason || ''
+    // Command: Generate Report
+    const generateReport = vscode.commands.registerCommand('codereason.generateReport', async () => {
+        const report = await ReasonManager.generateReport();
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (workspaceFolders) {
+            const reportUri = vscode.Uri.joinPath(workspaceFolders[0].uri, 'codereason-report.md');
+            await vscode.workspace.fs.writeFile(reportUri, Buffer.from(report, 'utf8'));
+            const doc = await vscode.workspace.openTextDocument(reportUri);
+            await vscode.window.showTextDocument(doc);
+            vscode.window.showInformationMessage('CodeReason Report generated successfully.');
+        }
     });
 
-    if (newExplanation) {
-      reasonManager.updateReason(id, newExplanation);
-      explorerProvider.refresh();
-      // Note: Ideally also update the comment in the file, but for simplicity we rely on refresh or manual update.
-    }
-  });
+    // Command: Show All Code Reasons (internal navigation)
+    const showReasons = vscode.commands.registerCommand('codereason.showReasons', (line: number) => {
+        const editor = vscode.window.activeTextEditor;
+        if (editor) {
+            const range = new vscode.Range(line, 0, line, 0);
+            editor.selection = new vscode.Selection(line, 0, line, 0);
+            editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
+        }
+    });
 
-  // Command: Delete Reason
-  let deleteReason = vscode.commands.registerCommand('codereason.deleteReason', async (item) => {
-    let id: string | undefined;
-    if (item && item.reason) {
-      id = item.reason.id;
-    }
+    // Hover Provider
+    const hoverProvider = vscode.languages.registerHoverProvider({ scheme: 'file' }, {
+        provideHover(document, position) {
+            const reasons = ReasonManager.parseReasons(document);
+            const reason = reasons.find(r => r.range.contains(position));
+            if (reason) {
+                const markdown = new vscode.MarkdownString();
+                markdown.appendMarkdown(`**CodeReason Explanation:**\n\n`);
+                markdown.appendMarkdown(`${reason.explanation}\n\n`);
+                markdown.appendMarkdown(`---\n`);
+                markdown.appendMarkdown(`*Author: ${reason.author}*\n\n`);
+                markdown.appendMarkdown(`*Date: ${reason.date}*`);
+                return new vscode.Hover(markdown);
+            }
+            return null;
+        }
+    });
 
-    if (id) {
-      reasonManager.deleteReason(id);
-      explorerProvider.refresh();
-    }
-  });
+    // Silo Detection & Change Alert
+    vscode.workspace.onDidSaveTextDocument(document => {
+        if (vscode.workspace.getConfiguration('codereason').get('siloDetection')) {
+            const text = document.getText();
+            const lines = text.split('\n');
+            let inFunction = false;
+            let funcStart = 0;
 
-  vscode.workspace.onDidOpenTextDocument(document => {
-    reasonManager.scanFile(document);
-    explorerProvider.refresh();
-  }, null, context.subscriptions);
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line.match(/(function|const|let|async|class)\s+\w+/) && line.includes('{')) {
+                    inFunction = true;
+                    funcStart = i;
+                }
+                if (inFunction && line.includes('}')) {
+                    const funcLength = i - funcStart;
+                    if (funcLength > 20) {
+                        const funcText = lines.slice(funcStart, i + 1).join('\n');
+                        if (!funcText.includes('CodeReason')) {
+                            vscode.window.showWarningMessage(`Potential knowledge silo detected at line ${funcStart + 1}. Consider documenting the reasoning for this large function.`);
+                        }
+                    }
+                    inFunction = false;
+                }
+            }
+        }
+    });
 
-  // Initial scan for currently open documents
-  vscode.workspace.textDocuments.forEach(doc => {
-    reasonManager.scanFile(doc);
-  });
-  explorerProvider.refresh();
+    // Code Change Alert
+    vscode.workspace.onDidChangeTextDocument(event => {
+        const editor = vscode.window.activeTextEditor;
+        if (editor && event.document === editor.document) {
+            const reasons = ReasonManager.parseReasons(event.document);
+            for (const change of event.contentChanges) {
+                const affectedReason = reasons.find(r => r.range.intersection(change.range));
+                if (affectedReason) {
+                    vscode.window.showInformationMessage(`This code contains documented reasoning (ID: ${affectedReason.id}). Please update the explanation if the logic has changed.`, 'Update Now').then(selection => {
+                        if (selection === 'Update Now') {
+                            vscode.commands.executeCommand('codereason.updateDecision');
+                        }
+                    });
+                }
+            }
+        }
+    });
 
-  context.subscriptions.push(addReason, refreshExplorer, editReason, deleteReason);
+    context.subscriptions.push(addReason, updateDecision, generateReport, showReasons, hoverProvider);
 }
 
 export function deactivate() {}
