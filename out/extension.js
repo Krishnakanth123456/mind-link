@@ -54,7 +54,11 @@ function activate(context) {
             return;
         }
         const code = editor.document.getText(selection);
-        const suggestion = await (0, aiSuggestion_1.getSuggestedExplanation)(code);
+        let suggestion = '';
+        const aiEnabled = vscode.workspace.getConfiguration('codereason').get('aiEnabled', true);
+        if (aiEnabled) {
+            suggestion = await (0, aiSuggestion_1.getSuggestedExplanation)(code);
+        }
         const explanation = await vscode.window.showInputBox({
             prompt: 'Why was this code written?',
             value: suggestion,
@@ -89,6 +93,9 @@ function activate(context) {
             const doc = await vscode.workspace.openTextDocument(reportUri);
             await vscode.window.showTextDocument(doc);
             vscode.window.showInformationMessage('CodeReason Report generated successfully.');
+        }
+        else {
+            vscode.window.showErrorMessage('Please open a workspace to generate a report.');
         }
     });
     // Command: Show All Code Reasons (internal navigation)
@@ -126,6 +133,7 @@ function activate(context) {
             let funcStart = 0;
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i].trim();
+                // Simple regex for function detection
                 if (line.match(/(function|const|let|async|class)\s+\w+/) && line.includes('{')) {
                     inFunction = true;
                     funcStart = i;
@@ -133,7 +141,7 @@ function activate(context) {
                 if (inFunction && line.includes('}')) {
                     const funcLength = i - funcStart;
                     if (funcLength > 20) {
-                        const funcText = lines.slice(funcStart, i + 1).join('\n');
+                        const funcText = lines.slice(Math.max(0, funcStart - 5), i + 1).join('\n');
                         if (!funcText.includes('CodeReason')) {
                             vscode.window.showWarningMessage(`Potential knowledge silo detected at line ${funcStart + 1}. Consider documenting the reasoning for this large function.`);
                         }
