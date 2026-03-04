@@ -47,7 +47,7 @@ class CodeReasonProvider {
     getTreeItem(element) {
         return element;
     }
-    async getChildren(element) {
+    async getChildren(_element) {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             return [];
