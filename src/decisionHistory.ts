@@ -9,35 +9,47 @@ export class DecisionHistory {
 
         // Check if there is already a CodeReason block immediately above the selection
         const lineBefore = selection.start.line > 0 ? selection.start.line - 1 : 0;
-        const lineText = document.lineAt(lineBefore).text;
+        const lineTextBefore = document.lineAt(lineBefore).text;
 
-        const isExistingBlock = lineText.includes('*/') || lineText.includes('CodeReason');
+        const reasons = ReasonManager.parseReasons(document);
+        // Find if any existing reason range encompasses or is immediately above the selection
+        const existingReason = reasons.find(r => 
+            r.range.contains(selection.start) || 
+            (r.range.end.line === lineBefore && (lineTextBefore.includes('*/') || lineTextBefore.includes('###') || lineTextBefore.includes('-->')))
+        );
 
-        if (isExistingBlock) {
-            // Found existing block, search for Decision History section or create it
-            const historyRegex = /\/\*\r?\nCodeDecision History\r?\n-*\r?\n([\s\S]*?)\r?\n\*\//;
-            const match = text.match(historyRegex);
+        if (existingReason) {
+            // Found existing block, we'll append to history instead of overwriting
             const date = new Date().toISOString().split('T')[0];
             const newHistoryEntry = `${date} - ${explanation}\n`;
+            
+            // Check if there's a Decision History block already
+            const historyRegex = /(?:\/\*|###|<!--)\s*CodeDecision History\s*-*\s*([\s\S]*?)\s*(?:\*\/|###|-->)/;
+            const match = text.match(historyRegex);
 
             if (match) {
-                // Append to existing history section
-                const newHistory = match[0].replace('*/', `${newHistoryEntry}*/`);
-                const fullText = text.replace(match[0], newHistory);
-                const entireRange = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+                // Append to existing history
+                const syntax = ReasonManager.getCommentSyntax(document.languageId);
+                const currentHistory = match[0];
+                const newHistory = currentHistory.replace(syntax.end, `${newHistoryEntry}${syntax.end}`);
+                
                 await editor.edit(editBuilder => {
-                    editBuilder.replace(entireRange, fullText);
+                    const startPos = document.positionAt(match.index!);
+                    const endPos = document.positionAt(match.index! + match[0].length);
+                    editBuilder.replace(new vscode.Range(startPos, endPos), newHistory);
                 });
             } else {
-                // Create new history section
-                const historyBlock = `\n/*\nCodeDecision History\n--------------------\n${newHistoryEntry}*/\n`;
+                // Create new history section below the existing CodeReason block
+                const syntax = ReasonManager.getCommentSyntax(document.languageId);
+                const historyBlock = `\n${syntax.start}\nCodeDecision History\n--------------------\n${newHistoryEntry}${syntax.end}\n`;
+                
                 await editor.edit(editBuilder => {
-                    editBuilder.insert(new vscode.Position(lineBefore + 1, 0), historyBlock);
+                    editBuilder.insert(existingReason.range.end, historyBlock);
                 });
             }
         } else {
             // Create a standard CodeReason block
-            const id = Math.random().toString(36).substr(2, 9);
+            const id = Math.random().toString(36).substr(2, 9).toUpperCase();
             const author = await ReasonManager.getAuthor();
             const date = new Date().toISOString().split('T')[0];
             const block = ReasonManager.createReasonBlock(id, author, date, explanation, document.languageId);
