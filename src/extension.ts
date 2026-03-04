@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ReasonManager, CodeReason } from './reasonManager';
+import { ReasonManager } from './reasonManager';
 import { DecisionHistory } from './decisionHistory';
 import { CodeReasonProvider } from './explorerProvider';
 import { getSuggestedExplanation } from './aiSuggestion';
