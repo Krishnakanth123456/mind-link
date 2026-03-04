@@ -40,9 +40,12 @@ const reasonManager_1 = require("./reasonManager");
 const decisionHistory_1 = require("./decisionHistory");
 const explorerProvider_1 = require("./explorerProvider");
 const aiSuggestion_1 = require("./aiSuggestion");
+const hoverProvider_1 = require("./hoverProvider");
 function activate(context) {
     const explorerProvider = new explorerProvider_1.CodeReasonProvider();
     vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
+    // register hover provider
+    context.subscriptions.push((0, hoverProvider_1.registerHoverProvider)());
     // Command: Add Code Reason
     const addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
         const editor = vscode.window.activeTextEditor;
@@ -54,13 +57,9 @@ function activate(context) {
             return;
         }
         const code = editor.document.getText(selection);
-        let suggestion = '';
-        const aiEnabled = vscode.workspace.getConfiguration('codereason').get('aiEnabled', true);
-        if (aiEnabled) {
-            suggestion = await (0, aiSuggestion_1.getSuggestedExplanation)(code);
-        }
+        const suggestion = (0, aiSuggestion_1.generateExplanation)(code);
         const explanation = await vscode.window.showInputBox({
-            prompt: 'Why was this code written?',
+            prompt: 'Edit the explanation if needed',
             value: suggestion,
             placeHolder: 'Enter reasoning here...'
         });
@@ -107,23 +106,6 @@ function activate(context) {
             editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
         }
     });
-    // Hover Provider
-    const hoverProvider = vscode.languages.registerHoverProvider({ scheme: 'file' }, {
-        provideHover(document, position) {
-            const reasons = reasonManager_1.ReasonManager.parseReasons(document);
-            const reason = reasons.find(r => r.range.contains(position));
-            if (reason) {
-                const markdown = new vscode.MarkdownString();
-                markdown.appendMarkdown(`**CodeReason Explanation:**\n\n`);
-                markdown.appendMarkdown(`${reason.explanation}\n\n`);
-                markdown.appendMarkdown(`---\n`);
-                markdown.appendMarkdown(`*Author: ${reason.author}*\n\n`);
-                markdown.appendMarkdown(`*Date: ${reason.date}*`);
-                return new vscode.Hover(markdown);
-            }
-            return null;
-        }
-    });
     // Silo Detection & Change Alert
     vscode.workspace.onDidSaveTextDocument(document => {
         if (vscode.workspace.getConfiguration('codereason').get('siloDetection')) {
@@ -168,7 +150,7 @@ function activate(context) {
             }
         }
     });
-    context.subscriptions.push(addReason, updateDecision, generateReport, showReasons, hoverProvider);
+    context.subscriptions.push(addReason, updateDecision, generateReport, showReasons);
 }
 function deactivate() { }
 //# sourceMappingURL=extension.js.map

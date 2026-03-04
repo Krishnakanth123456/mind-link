@@ -1,28 +1,34 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.generateExplanation = generateExplanation;
 exports.getSuggestedExplanation = getSuggestedExplanation;
-async function getSuggestedExplanation(code) {
-    // Simple heuristic-based suggestion (Mock AI)
-    // This can be expanded to call OpenAI/Anthropic/Local LLM APIs in the future.
+function generateExplanation(code) {
     const trimmedCode = code.trim().toLowerCase();
-    if (trimmedCode.includes('retry') || trimmedCode.includes('catch') || trimmedCode.includes('try')) {
-        return 'This logic handles retries or error recovery for potentially unstable operations.';
+    // Rule: if code contains "for" or "while"
+    if (trimmedCode.includes('for') || trimmedCode.includes('while')) {
+        return 'This code iterates through a collection using a loop.';
     }
-    if (trimmedCode.includes('cache') || trimmedCode.includes('memo') || trimmedCode.includes('storage')) {
-        return 'This implements a caching mechanism to improve performance by reducing redundant computations or network calls.';
+    // Rule: if code contains "if"
+    if (trimmedCode.includes('if')) {
+        return 'This code checks a condition and executes logic based on the result.';
     }
-    if (trimmedCode.includes('fetch') || trimmedCode.includes('axios') || trimmedCode.includes('http') || trimmedCode.includes('api')) {
-        return 'This function performs network requests to an external API or service to retrieve or send data.';
+    // Rule: if code contains "function" or "def"
+    if (trimmedCode.includes('function') || trimmedCode.includes('def')) {
+        return 'This block defines a reusable function.';
     }
-    if (trimmedCode.includes('auth') || trimmedCode.includes('login') || trimmedCode.includes('token') || trimmedCode.includes('jwt')) {
-        return 'This code manages user authentication, authorization, or security token handling.';
+    // Rule: if code contains "class"
+    if (trimmedCode.includes('class')) {
+        return 'This code defines a class structure for organizing related data and methods.';
     }
-    if (trimmedCode.includes('validate') || trimmedCode.includes('check') || trimmedCode.includes('regex')) {
-        return 'This logic validates input data to ensure it meets the required format and constraints.';
+    // Rule: if code contains "import"
+    if (trimmedCode.includes('import')) {
+        return 'This line imports functionality from another module.';
     }
-    if (trimmedCode.includes('map') || trimmedCode.includes('filter') || trimmedCode.includes('reduce')) {
-        return 'This performs data transformation or filtering on a collection of items.';
-    }
-    return 'This function implements core business logic for the application.';
+    // Fallback
+    return 'This code implements part of the application logic.';
+}
+// Keep the previous function for compatibility if needed, but the user specifically asked for generateExplanation
+async function getSuggestedExplanation(code) {
+    return generateExplanation(code);
 }
 //# sourceMappingURL=aiSuggestion.js.map
