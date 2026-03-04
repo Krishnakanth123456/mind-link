@@ -1,98 +1,46 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReasonManager = void 0;
-const vscode = require("vscode");
-const fs = require("fs");
-const path = require("path");
+const vscode = __importStar(require("vscode"));
+const os = __importStar(require("os"));
 class ReasonManager {
-    constructor(context) {
-        this.context = context;
-        this.reasons = [];
-        if (vscode.workspace.workspaceFolders) {
-            const workspaceRoot = vscode.workspace.workspaceFolders[0].uri.fsPath;
-            this.storagePath = path.join(workspaceRoot, '.codereason', 'reasons.json');
-            this.ensureDirectoryExists();
-            this.loadReasons();
-        }
+    static async getAuthor() {
+        return os.userInfo().username || 'Unknown Developer';
     }
-    ensureDirectoryExists() {
-        if (this.storagePath) {
-            const dir = path.dirname(this.storagePath);
-            if (!fs.existsSync(dir)) {
-                fs.mkdirSync(dir, { recursive: true });
-            }
-        }
-    }
-    loadReasons() {
-        if (this.storagePath && fs.existsSync(this.storagePath)) {
-            try {
-                const data = fs.readFileSync(this.storagePath, 'utf8');
-                this.reasons = JSON.parse(data);
-            }
-            catch (e) {
-                console.error('Failed to load reasons:', e);
-                this.reasons = [];
-            }
-        }
-    }
-    saveReasons() {
-        if (this.storagePath) {
-            try {
-                fs.writeFileSync(this.storagePath, JSON.stringify(this.reasons, null, 2), 'utf8');
-            }
-            catch (e) {
-                vscode.window.showErrorMessage('Failed to save CodeReason metadata.');
-            }
-        }
-    }
-    addReason(reason) {
-        this.reasons.push(reason);
-        this.saveReasons();
-    }
-    getReasonsForFile(fileName) {
-        const relativePath = vscode.workspace.asRelativePath(fileName);
-        return this.reasons.filter(r => r.file === relativePath);
-    }
-    getAllReasons() {
-        return this.reasons;
-    }
-    updateReason(id, newText) {
-        const reason = this.reasons.find(r => r.id === id);
-        if (reason) {
-            reason.reason = newText;
-            this.saveReasons();
-        }
-    }
-    deleteReason(id) {
-        this.reasons = this.reasons.filter(r => r.id !== id);
-        this.saveReasons();
-    }
-    async scanFile(document) {
-        const text = document.getText();
-        const relativePath = vscode.workspace.asRelativePath(document.fileName);
-        // Clear existing reasons for this file to re-sync
-        this.reasons = this.reasons.filter(r => r.file !== relativePath);
-        const regex = /CodeReason\s+ID:(\S+)\s+Purpose:[\s\S]*?Explanation:\s*(.*)/g;
-        let match;
-        while ((match = regex.exec(text)) !== null) {
-            const line = document.positionAt(match.index).line;
-            const id = match[1];
-            const explanation = match[2].trim();
-            // Attempt to extract author and date from the surrounding comment block if possible
-            // For simplicity, we mostly rely on the JSON storage for the full details
-            // but if it's found in the file, we trust the file content as source of truth for explanation
-            this.reasons.push({
-                id,
-                file: relativePath,
-                line: line + 1,
-                reason: explanation,
-                author: 'Unknown', // Ideally parsed if available
-                date: new Date().toISOString().split('T')[0]
-            });
-        }
-        this.saveReasons();
-    }
-    getCommentSyntax(languageId) {
+    static getCommentSyntax(languageId) {
         switch (languageId) {
             case 'javascript':
             case 'typescript':
@@ -102,21 +50,59 @@ class ReasonManager {
             case 'c':
             case 'cpp':
             case 'csharp':
-            case 'go':
-            case 'rust':
-            case 'swift':
-                return { start: '/*', mid: ' * ', end: ' */', line: '// ' };
+                return { start: '/*', end: '*/', line: '//' };
             case 'python':
-            case 'ruby':
-            case 'shellscript':
-            case 'yaml':
-                return { start: '# ', mid: '# ', end: '# ', line: '# ' };
+                return { start: '"""', end: '"""', line: '#' };
             case 'html':
             case 'xml':
-                return { start: '<!--', mid: '  ', end: '-->', line: '<!-- ' };
+                return { start: '<!--', end: '-->', line: '<!-- -->' };
+            case 'ruby':
+                return { start: '=begin', end: '=end', line: '#' };
             default:
-                return { start: '/*', mid: ' * ', end: ' */', line: '// ' };
+                return { start: '/*', end: '*/', line: '//' };
         }
+    }
+    static createReasonBlock(id, author, date, explanation, languageId) {
+        const syntax = this.getCommentSyntax(languageId);
+        return `${syntax.start}\nCodeReason\nDecisionID: ${id}\nAuthor: ${author}\nDate: ${date}\nExplanation: ${explanation}\n${syntax.end}\n`;
+    }
+    static parseReasons(document) {
+        const text = document.getText();
+        const reasons = [];
+        // Match multi-line CodeReason blocks
+        const regex = /\/\*\r?\nCodeReason\r?\nDecisionID: (.*?)\r?\nAuthor: (.*?)\r?\nDate: (.*?)\r?\nExplanation: ([\s\S]*?)\r?\n\*\//g;
+        let match;
+        while ((match = regex.exec(text)) !== null) {
+            const startPos = document.positionAt(match.index);
+            const endPos = document.positionAt(match.index + match[0].length);
+            reasons.push({
+                id: match[1],
+                author: match[2],
+                date: match[3],
+                explanation: match[4].trim(),
+                line: startPos.line,
+                range: new vscode.Range(startPos, endPos)
+            });
+        }
+        return reasons;
+    }
+    static async generateReport() {
+        let report = '# Project CodeReason Report\n\n';
+        const files = await vscode.workspace.findFiles('**/*.{js,ts,py,java,cpp,c,cs,html}', '**/node_modules/**');
+        for (const file of files) {
+            const document = await vscode.workspace.openTextDocument(file);
+            const reasons = this.parseReasons(document);
+            if (reasons.length > 0) {
+                report += `## File: ${vscode.workspace.asRelativePath(file)}\n\n`;
+                for (const reason of reasons) {
+                    report += `### Decision ${reason.id}\n`;
+                    report += `- **Author**: ${reason.author}\n`;
+                    report += `- **Date**: ${reason.date}\n`;
+                    report += `- **Reason**: ${reason.explanation}\n\n`;
+                }
+            }
+        }
+        return report;
     }
 }
 exports.ReasonManager = ReasonManager;
