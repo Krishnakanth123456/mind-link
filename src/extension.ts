@@ -142,6 +142,17 @@ ${syntax.end}\n`;
     }
   });
 
+  vscode.workspace.onDidOpenTextDocument(document => {
+    reasonManager.scanFile(document);
+    explorerProvider.refresh();
+  }, null, context.subscriptions);
+
+  // Initial scan for currently open documents
+  vscode.workspace.textDocuments.forEach(doc => {
+    reasonManager.scanFile(doc);
+  });
+  explorerProvider.refresh();
+
   context.subscriptions.push(addReason, refreshExplorer, editReason, deleteReason);
 }
 
