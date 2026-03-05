@@ -39,6 +39,8 @@ const vscode = __importStar(require("vscode"));
 const reasonManager_1 = require("./reasonManager");
 const codeLensProvider_1 = require("./codeLensProvider");
 const hoverProvider_1 = require("./hoverProvider");
+// ── Explorer sidebar ──────────────────────────────────────────────────────────
+const explorerProvider_1 = require("./explorerProvider");
 let explorerProvider;
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function refreshAll(lensProvider) {
@@ -48,6 +50,8 @@ function refreshAll(lensProvider) {
 // ── Activate ──────────────────────────────────────────────────────────────────
 function activate(context) {
     const lensProvider = new codeLensProvider_1.CodeReasonCodeLensProvider();
+    explorerProvider = new explorerProvider_1.CodeReasonProvider();
+    vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
     context.subscriptions.push(vscode.languages.registerCodeLensProvider({ scheme: 'file' }, lensProvider), (0, hoverProvider_1.registerHoverProvider)());
     // Refresh lenses whenever the active document changes or is edited
     context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(() => lensProvider.refresh()), vscode.workspace.onDidChangeTextDocument(() => lensProvider.refresh()));
