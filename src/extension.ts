@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { ReasonManager } from './reasonManager';
 import { CodeReasonProvider } from './explorerProvider';
 import { CodeReasonCodeLensProvider } from './codeLensProvider';
-import { generateExplanation } from './aiSuggestion';
+import { generateExplanation, generateExplanationSync } from './aiSuggestion';
 import { registerHoverProvider } from './hoverProvider';
 
 export function activate(context: vscode.ExtensionContext) {
