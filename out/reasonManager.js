@@ -59,16 +59,6 @@ exports.getSystemAuthor = getSystemAuthor;
 exports.today = today;
 const vscode = __importStar(require("vscode"));
 const os = __importStar(require("os"));
-/** 0-based line where the closing  */ of;
-the;
-block;
-sits * /;
-blockEndLine: number;
-/** 0-based line of the code that follows the block */
-codeLine: number;
-author: string;
-date: string;
-explanation: string;
 // ── Comment delimiters ────────────────────────────────────────────────────────
 const OPEN = '/*';
 const CLOSE = '*/';
