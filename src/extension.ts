@@ -16,7 +16,8 @@ export function activate(context: vscode.ExtensionContext) {
     // CodeLens provider – shows "💡 View Code Reason" above annotated lines
     const codeLensProvider = new CodeReasonCodeLensProvider(reasonManager);
     context.subscriptions.push(
-        vscode.languages.registerCodeLensProvider({ scheme: 'file' }, codeLensProvider)
+        vscode.languages.registerCodeLensProvider({ scheme: 'file' }, codeLensProvider),
+        registerHoverProvider(reasonManager)
     );
 
     // ── Command: Add Code Reason ─────────────────────────────────────────────
