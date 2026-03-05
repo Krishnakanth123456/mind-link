@@ -1,72 +1,177 @@
+/**
+ * reasonManager.ts
+ *
+ * Responsible for:
+ *  1. Inserting a CodeReason comment block above a selection in the source file.
+ *  2. Parsing existing CodeReason blocks out of a document.
+ *  3. Deleting a CodeReason block from the source file.
+ *
+ * All state lives in the source file itself – no separate in-memory store.
+ * The comment format is:
+ *
+ *   /*
+ *    * CodeReason
+ *    * Author: <name>
+ *    * Date: YYYY-MM-DD
+ *    * Explanation: <text>
+ *    *\/
+ */
+
+import * as vscode from 'vscode';
 import * as os from 'os';
 
+// ── Data shape ────────────────────────────────────────────────────────────────
+
 export interface CodeReason {
-    id: string;
+    /** 0-based line where the opening  /*  of the block sits */
+    blockStartLine: number;
+    /** 0-based line where the closing  */  of the block sits */
+    blockEndLine: number;
+    /** 0-based line of the code that follows the block */
+    codeLine: number;
     author: string;
     date: string;
     explanation: string;
-    /** Zero-based line number the reason is anchored to */
-    line: number;
-    /** Absolute file URI string, e.g. file:///path/to/file.ts */
-    fileUri: string;
+}
+
+// ── Comment delimiters ────────────────────────────────────────────────────────
+
+const OPEN  = '/*';
+const CLOSE = '*/';
+const TAG   = 'CodeReason';
+
+// ── Parsing ───────────────────────────────────────────────────────────────────
+
+/**
+ * Scan a document and return every CodeReason block found in it.
+ */
+export function parseReasons(document: vscode.TextDocument): CodeReason[] {
+    const results: CodeReason[] = [];
+    const lineCount = document.lineCount;
+
+    for (let i = 0; i < lineCount; i++) {
+        const text = document.lineAt(i).text.trim();
+
+        // Detect opening of a CodeReason block
+        if (!text.startsWith(OPEN)) { continue; }
+
+        // Scan ahead for the TAG line
+        let j = i + 1;
+        let foundTag = false;
+        while (j < lineCount) {
+            const inner = document.lineAt(j).text.trim().replace(/^\*\s*/, '');
+            if (inner === TAG) { foundTag = true; }
+            if (document.lineAt(j).text.trim().startsWith(CLOSE)) { break; }
+            j++;
+        }
+        if (!foundTag) { continue; }  // not our block
+
+        const closeLineIdx = j;
+
+        // Parse fields from the lines between open and close
+        let author = '';
+        let date = '';
+        let explanation = '';
+
+        for (let k = i + 1; k < closeLineIdx; k++) {
+            const raw = document.lineAt(k).text.trim().replace(/^\*\s*/, '');
+            if (raw.startsWith('Author:'))      { author      = raw.slice('Author:'.length).trim(); }
+            if (raw.startsWith('Date:'))        { date        = raw.slice('Date:'.length).trim(); }
+            if (raw.startsWith('Explanation:')) { explanation = raw.slice('Explanation:'.length).trim(); }
+        }
+
+        results.push({
+            blockStartLine: i,
+            blockEndLine:   closeLineIdx,
+            codeLine:       closeLineIdx + 1,
+            author,
+            date,
+            explanation,
+        });
+
+        i = closeLineIdx; // skip past this block
+    }
+
+    return results;
 }
 
 /**
- * In-memory store keyed by file URI → list of reasons for that file.
- * No text is ever written to the user's source files.
+ * Find the CodeReason block that covers a given 0-based line number
+ * (i.e. the block whose codeLine === targetLine, or whose block itself
+ * is on targetLine).
  */
-export class ReasonManager {
-    private store = new Map<string, CodeReason[]>();
+export function findReasonAtLine(reasons: CodeReason[], targetLine: number): CodeReason | undefined {
+    return reasons.find(r =>
+        r.codeLine === targetLine ||
+        (targetLine >= r.blockStartLine && targetLine <= r.blockEndLine)
+    );
+}
 
-    // ── Reason CRUD ─────────────────────────────────────────────────────────
+// ── Insertion ─────────────────────────────────────────────────────────────────
 
-    add(reason: CodeReason): void {
-        const list = this.store.get(reason.fileUri) ?? [];
-        list.push(reason);
-        this.store.set(reason.fileUri, list);
+/**
+ * Insert a CodeReason comment block above `insertLine` in the editor.
+ * Returns true on success.
+ */
+export async function insertReasonBlock(
+    editor: vscode.TextEditor,
+    insertLine: number,
+    author: string,
+    explanation: string,
+): Promise<boolean> {
+    const date   = today();
+    const indent = editor.document.lineAt(insertLine).text.match(/^(\s*)/)?.[1] ?? '';
+
+    const block = [
+        `${indent}/*`,
+        `${indent} * ${TAG}`,
+        `${indent} * Author: ${author}`,
+        `${indent} * Date: ${date}`,
+        `${indent} * Explanation: ${explanation}`,
+        `${indent} */`,
+        '',  // blank separator line
+    ].join('\n');
+
+    return editor.edit(eb => {
+        eb.insert(new vscode.Position(insertLine, 0), block + '\n');
+    });
+}
+
+// ── Deletion ──────────────────────────────────────────────────────────────────
+
+/**
+ * Delete the CodeReason block (including the trailing blank line, if any)
+ * from the editor.
+ */
+export async function deleteReasonBlock(
+    editor: vscode.TextEditor,
+    reason: CodeReason,
+): Promise<boolean> {
+    const doc = editor.document;
+
+    // Determine how far down to delete:
+    // blockEndLine  = the closing */
+    // +1 might be a blank separator line – remove that too if it's empty
+    let endDeleteLine = reason.blockEndLine;
+    if (endDeleteLine + 1 < doc.lineCount) {
+        const nextLine = doc.lineAt(endDeleteLine + 1).text.trim();
+        if (nextLine === '') { endDeleteLine += 1; }
     }
 
-    getForFile(fileUri: string): CodeReason[] {
-        return this.store.get(fileUri) ?? [];
-    }
+    const startPos = new vscode.Position(reason.blockStartLine, 0);
+    const endPos   = new vscode.Position(endDeleteLine + 1, 0);
 
-    getAll(): CodeReason[] {
-        const all: CodeReason[] = [];
-        for (const list of this.store.values()) {
-            all.push(...list);
-        }
-        return all;
-    }
+    return editor.edit(eb => {
+        eb.delete(new vscode.Range(startPos, endPos));
+    });
+}
 
-    update(id: string, explanation: string): void {
-        for (const [uri, list] of this.store.entries()) {
-            const idx = list.findIndex(r => r.id === id);
-            if (idx !== -1) {
-                list[idx] = { ...list[idx], explanation };
-                this.store.set(uri, list);
-                return;
-            }
-        }
-    }
+// ── Utilities ─────────────────────────────────────────────────────────────────
 
-    remove(id: string): void {
-        for (const [uri, list] of this.store.entries()) {
-            const filtered = list.filter(r => r.id !== id);
-            this.store.set(uri, filtered);
-        }
-    }
+export function getSystemAuthor(): string {
+    return os.userInfo().username || 'Developer';
+}
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
-
-    static generateId(): string {
-        return Math.random().toString(36).substr(2, 9).toUpperCase();
-    }
-
-    static getAuthor(): string {
-        return os.userInfo().username || 'Unknown Developer';
-    }
-
-    static today(): string {
-        return new Date().toISOString().split('T')[0];
-    }
+export function today(): string {
+    return new Date().toISOString().split('T')[0];
 }
