@@ -3,6 +3,7 @@ import { ReasonManager } from './reasonManager';
 import { CodeReasonProvider } from './explorerProvider';
 import { CodeReasonCodeLensProvider } from './codeLensProvider';
 import { generateExplanation } from './aiSuggestion';
+import { registerHoverProvider } from './hoverProvider';
 
 export function activate(context: vscode.ExtensionContext) {
     // Shared in-memory store
