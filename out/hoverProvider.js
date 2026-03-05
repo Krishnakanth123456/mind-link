@@ -2,14 +2,13 @@
 /**
  * hoverProvider.ts
  *
- * Displays a clean informational tooltip card when the developer hovers over
- * a line that has a stored CodeReason.
+ * Shows a clean informational Markdown tooltip when the developer hovers over
+ * a line that has a CodeReason comment block.
  *
  * Design rules:
- *  - No warning icons, no error styling.
- *  - Uses a horizontal rule to separate the metadata from the explanation.
- *  - Rendered as a Markdown card – VS Code paints it in the theme's neutral
- *    tooltip colour, so it looks informational, not alarming.
+ *  - No warning or error icons.
+ *  - Uses a Markdown table for metadata (neutral tooltip colours).
+ *  - Only activates when a stored CodeReason exists – no auto-generation.
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -48,62 +47,32 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerHoverProvider = registerHoverProvider;
 const vscode = __importStar(require("vscode"));
 const reasonManager_1 = require("./reasonManager");
-const aiSuggestion_1 = require("./aiSuggestion");
-function registerHoverProvider(reasonManager) {
+function registerHoverProvider() {
     return vscode.languages.registerHoverProvider({ scheme: 'file' }, {
         provideHover(document, position) {
-            const fileUri = document.uri.toString();
-            const reasons = reasonManager.getForFile(fileUri);
-            // Try stored reason first; fall back to auto-generating from the
-            // line text so developers always see something useful.
-            const stored = reasons.find(r => r.line === position.line);
-            let explanation;
-            let author;
-            let date;
-            let decisionId;
-            let isAuto = false;
-            if (stored) {
-                explanation = stored.explanation;
-                author = stored.author;
-                date = stored.date;
-                decisionId = stored.id;
+            const reasons = (0, reasonManager_1.parseReasons)(document);
+            const reason = (0, reasonManager_1.findReasonAtLine)(reasons, position.line);
+            if (!reason) {
+                return null;
             }
-            else {
-                // Auto-generate from the current line's text (synchronous)
-                const lineText = document.lineAt(position.line).text;
-                if (!lineText.trim()) {
-                    return null;
-                }
-                explanation = (0, aiSuggestion_1.generateExplanationSync)(lineText);
-                author = reasonManager_1.ReasonManager.getAuthor();
-                date = reasonManager_1.ReasonManager.today();
-                decisionId = '(auto)';
-                isAuto = true;
-            }
-            // ── Build the Markdown card ──────────────────────────────────────
             const md = new vscode.MarkdownString('', true);
             md.isTrusted = true;
-            // Header – plain text, no warning/error icons
+            md.supportHtml = false;
             md.appendMarkdown(`### 💡 Code Reason\n\n`);
-            // Metadata table-style rows
+            // Metadata rows
             md.appendMarkdown(`| | |\n`);
             md.appendMarkdown(`|---|---|\n`);
-            md.appendMarkdown(`| **Author** | ${escMd(author)} |\n`);
-            md.appendMarkdown(`| **Decision ID** | \`${escMd(decisionId)}\` |\n`);
-            md.appendMarkdown(`| **Date** | ${escMd(date)} |\n`);
+            md.appendMarkdown(`| **Author** | ${esc(reason.author)} |\n`);
+            md.appendMarkdown(`| **Date** | ${esc(reason.date)} |\n`);
             md.appendMarkdown(`\n---\n\n`);
-            // Explanation body
             md.appendMarkdown(`**Explanation**\n\n`);
-            md.appendMarkdown(`${escMd(explanation)}\n`);
-            if (isAuto) {
-                md.appendMarkdown(`\n\n*Auto-generated — run **Add Code Reason** to save a custom note.*`);
-            }
+            md.appendMarkdown(`${esc(reason.explanation)}\n`);
             return new vscode.Hover(md);
         }
     });
 }
-/** Escape pipe characters and other Markdown-sensitive chars in cell values. */
-function escMd(text) {
+/** Escape Markdown table pipe characters and newlines in field values. */
+function esc(text) {
     return text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 }
 //# sourceMappingURL=hoverProvider.js.map
