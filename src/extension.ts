@@ -1,224 +1,227 @@
 import * as vscode from 'vscode';
-import { ReasonManager } from './reasonManager';
-import { CodeReasonProvider } from './explorerProvider';
+import {
+    parseReasons,
+    findReasonAtLine,
+    insertReasonBlock,
+    deleteReasonBlock,
+    getSystemAuthor,
+} from './reasonManager';
 import { CodeReasonCodeLensProvider } from './codeLensProvider';
-import { generateExplanation } from './aiSuggestion';
 import { registerHoverProvider } from './hoverProvider';
 
-export function activate(context: vscode.ExtensionContext) {
-    // Shared in-memory store
-    const reasonManager = new ReasonManager();
-
-    // Sidebar tree provider
-    const explorerProvider = new CodeReasonProvider(reasonManager);
+// ── Explorer sidebar (best-effort – skip if removed) ─────────────────────────
+let explorerProvider: { refresh(): void } | undefined;
+try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { CodeReasonProvider } = require('./explorerProvider');
+    explorerProvider = new CodeReasonProvider();
     vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
+} catch {
+    // explorerProvider not available – continue without it
+}
 
-    // CodeLens provider – shows "💡 View Code Reason" above annotated lines
-    const codeLensProvider = new CodeReasonCodeLensProvider(reasonManager);
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function refreshAll(lensProvider: CodeReasonCodeLensProvider) {
+    lensProvider.refresh();
+    explorerProvider?.refresh();
+}
+
+// ── Activate ──────────────────────────────────────────────────────────────────
+
+export function activate(context: vscode.ExtensionContext) {
+    const lensProvider = new CodeReasonCodeLensProvider();
+
     context.subscriptions.push(
-        vscode.languages.registerCodeLensProvider({ scheme: 'file' }, codeLensProvider),
-        registerHoverProvider(reasonManager)
+        vscode.languages.registerCodeLensProvider({ scheme: 'file' }, lensProvider),
+        registerHoverProvider(),
     );
 
-    // ── Command: Add Code Reason ─────────────────────────────────────────────
-    const addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) { return; }
-
-        const selection = editor.selection;
-        if (selection.isEmpty) {
-            vscode.window.showWarningMessage('Please select the code block you want to explain.');
-            return;
-        }
-
-        const code = editor.document.getText(selection);
-        const suggestion = await generateExplanation(code);
-
-        const explanation = await vscode.window.showInputBox({
-            prompt: 'Edit the explanation if needed',
-            value: suggestion,
-            placeHolder: 'Enter reasoning here...'
-        });
-        if (!explanation) { return; }
-
-        const reason = {
-            id: ReasonManager.generateId(),
-            author: ReasonManager.getAuthor(),
-            date: ReasonManager.today(),
-            explanation,
-            line: selection.start.line,
-            fileUri: editor.document.uri.toString()
-        };
-
-        reasonManager.add(reason);
-        codeLensProvider.refresh();
-        explorerProvider.refresh();
-
-        vscode.window.showInformationMessage(`✅ Code Reason saved (ID: ${reason.id})`);
-    });
-
-    // ── Command: View Reason (triggered by CodeLens click) ───────────────────
-    // Arguments: (reasonId: string | null, rawCode: string | null)
-    //   - reasonId provided  → show the stored CodeReason
-    //   - rawCode provided   → auto-generate an explanation on the fly
-    const viewReason = vscode.commands.registerCommand(
-        'codereason.viewReason',
-        async (reasonId: string | null, rawCode: string | null) => {
-            let id: string;
-            let author: string;
-            let date: string;
-            let explanation: string;
-            let autoLabel = '';
-
-            if (reasonId) {
-                // Stored reason path
-                const reason = reasonManager.getAll().find(r => r.id === reasonId);
-                if (!reason) {
-                    vscode.window.showWarningMessage('Code Reason not found.');
-                    return;
-                }
-                id          = reason.id;
-                author      = reason.author;
-                date        = reason.date;
-                explanation = reason.explanation;
-            } else {
-                // Auto-generate path (no stored reason for this line)
-                const code = rawCode ?? '';
-                explanation = await generateExplanation(code);
-                id          = '(auto-generated)';
-                author      = ReasonManager.getAuthor();
-                date        = ReasonManager.today();
-                autoLabel   = '\n\nTip: Run "Add Code Reason" to save a custom explanation.';
-            }
-
-            vscode.window.showInformationMessage(
-                [
-                    '💡 Code Reason',
-                    '',
-                    `Decision ID : ${id}`,
-                    `Author      : ${author}`,
-                    `Date        : ${date}`,
-                    '',
-                    `Explanation : ${explanation}`,
-                    autoLabel,
-                ].join('\n'),
-                { modal: true }
-            );
-        }
+    // Refresh lenses whenever the active document changes or is edited
+    context.subscriptions.push(
+        vscode.window.onDidChangeActiveTextEditor(() => lensProvider.refresh()),
+        vscode.workspace.onDidChangeTextDocument(() => lensProvider.refresh()),
     );
 
-    // ── Command: Update Decision ─────────────────────────────────────────────
-    const updateDecision = vscode.commands.registerCommand('codereason.updateDecision', async () => {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) { return; }
-
-        const line = editor.selection.start.line;
-        const fileUri = editor.document.uri.toString();
-        const reasons = reasonManager.getForFile(fileUri);
-        const existing = reasons.find(r => r.line === line);
-
-        if (!existing) {
-            vscode.window.showWarningMessage('No Code Reason found on the current line.');
-            return;
-        }
-
-        const updated = await vscode.window.showInputBox({
-            prompt: 'Update the reasoning:',
-            value: existing.explanation
-        });
-        if (!updated) { return; }
-
-        reasonManager.update(existing.id, updated);
-        codeLensProvider.refresh();
-        explorerProvider.refresh();
-        vscode.window.showInformationMessage('✅ Code Reason updated.');
-    });
-
-    // ── Command: Generate Report ─────────────────────────────────────────────
-    const generateReport = vscode.commands.registerCommand('codereason.generateReport', async () => {
-        const workspaceFolders = vscode.workspace.workspaceFolders;
-        if (!workspaceFolders) {
-            vscode.window.showErrorMessage('Please open a workspace to generate a report.');
-            return;
-        }
-
-        const all = reasonManager.getAll();
-        if (all.length === 0) {
-            vscode.window.showInformationMessage('No Code Reasons recorded yet.');
-            return;
-        }
-
-        let report = '# Project CodeReason Report\n\n';
-        report += `Generated on: ${ReasonManager.today()}\n\n`;
-
-        // Group by file
-        const byFile = new Map<string, typeof all>();
-        for (const r of all) {
-            const list = byFile.get(r.fileUri) ?? [];
-            list.push(r);
-            byFile.set(r.fileUri, list);
-        }
-
-        for (const [uri, reasons] of byFile.entries()) {
-            const rel = vscode.workspace.asRelativePath(vscode.Uri.parse(uri));
-            report += `## File: ${rel}\n\n`;
-            for (const r of reasons) {
-                report += `### Decision ${r.id} (Line ${r.line + 1})\n`;
-                report += `- **Author**: ${r.author}\n`;
-                report += `- **Date**: ${r.date}\n`;
-                report += `- **Explanation**: ${r.explanation}\n\n`;
-            }
-        }
-
-        const reportUri = vscode.Uri.joinPath(workspaceFolders[0].uri, 'codereason-report.md');
-        await vscode.workspace.fs.writeFile(reportUri, Buffer.from(report, 'utf8'));
-        const doc = await vscode.workspace.openTextDocument(reportUri);
-        await vscode.window.showTextDocument(doc);
-        vscode.window.showInformationMessage('📊 CodeReason Report generated successfully.');
-    });
-
-    // ── Command: Show Reasons (navigation from Explorer) ────────────────────
-    const showReasons = vscode.commands.registerCommand('codereason.showReasons', (line: number) => {
-        const editor = vscode.window.activeTextEditor;
-        if (editor) {
-            const range = new vscode.Range(line, 0, line, 0);
-            editor.selection = new vscode.Selection(line, 0, line, 0);
-            editor.revealRange(range, vscode.TextEditorRevealType.InCenter);
-        }
-    });
-
-    // ── Silo Detection on Save ───────────────────────────────────────────────
+    // ── 1. Add Code Reason ────────────────────────────────────────────────────
     context.subscriptions.push(
-        vscode.workspace.onDidSaveTextDocument(document => {
-            if (!vscode.workspace.getConfiguration('codereason').get('siloDetection')) { return; }
+        vscode.commands.registerCommand('codereason.addReason', async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor) { return; }
 
-            const lines = document.getText().split('\n');
-            let funcStart = -1;
+            const insertLine = editor.selection.start.line;
 
-            for (let i = 0; i < lines.length; i++) {
-                const line = lines[i].trim();
-                if (funcStart === -1 && line.match(/(function|const|let|async|class)\s+\w+/) && line.includes('{')) {
-                    funcStart = i;
-                }
-                if (funcStart !== -1 && line.includes('}')) {
-                    const length = i - funcStart;
-                    if (length > 20) {
-                        const fileUri = document.uri.toString();
-                        const reasons = reasonManager.getForFile(fileUri);
-                        const covered = reasons.some(r => r.line >= funcStart && r.line <= i);
-                        if (!covered) {
-                            vscode.window.showWarningMessage(
-                                `⚠️ Potential knowledge silo at line ${funcStart + 1}. Consider documenting the reasoning for this large function.`
-                            );
-                        }
-                    }
-                    funcStart = -1;
-                }
+            // Prevent duplicate blocks on the same code line
+            const existing = parseReasons(editor.document);
+            if (findReasonAtLine(existing, insertLine)) {
+                vscode.window.showWarningMessage(
+                    'A Code Reason already exists here. Use "Remove Code Reason" first to replace it.'
+                );
+                return;
+            }
+
+            // Collect author
+            const defaultAuthor = getSystemAuthor();
+            const author = await vscode.window.showInputBox({
+                prompt: 'Enter Author Name',
+                value: defaultAuthor,
+                placeHolder: 'e.g. Jane Smith',
+            });
+            if (author === undefined) { return; }  // cancelled
+
+            // Collect explanation
+            const explanation = await vscode.window.showInputBox({
+                prompt: 'Enter Code Reason Explanation',
+                placeHolder: 'e.g. This function retries API calls on network failure.',
+            });
+            if (!explanation) { return; }  // cancelled or empty
+
+            const ok = await insertReasonBlock(editor, insertLine, author.trim() || defaultAuthor, explanation.trim());
+            if (ok) {
+                refreshAll(lensProvider);
+                vscode.window.showInformationMessage('✅ Code Reason added.');
             }
         })
     );
 
-    context.subscriptions.push(addReason, viewReason, updateDecision, generateReport, showReasons);
+    // ── 2. View Code Reason (also triggered by CodeLens click) ───────────────
+    context.subscriptions.push(
+        vscode.commands.registerCommand('codereason.viewReason', async (codeLine?: number) => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor) { return; }
+
+            const targetLine = codeLine ?? editor.selection.start.line;
+            const reasons    = parseReasons(editor.document);
+            const reason     = findReasonAtLine(reasons, targetLine);
+
+            if (!reason) {
+                vscode.window.showWarningMessage('No Code Reason found on this line.');
+                return;
+            }
+
+            const detail = [
+                '💡 Code Reason',
+                '',
+                `Author:      ${reason.author}`,
+                `Date:        ${reason.date}`,
+                '',
+                `Explanation: ${reason.explanation}`,
+            ].join('\n');
+
+            const pick = await vscode.window.showInformationMessage(
+                detail,
+                { modal: true },
+                '🔊 Speak Explanation'
+            );
+
+            if (pick === '🔊 Speak Explanation') {
+                // Trigger the speak command (handled below)
+                vscode.commands.executeCommand('codereason.speakReason', reason.explanation);
+            }
+        })
+    );
+
+    // ── 3. Remove Code Reason ─────────────────────────────────────────────────
+    context.subscriptions.push(
+        vscode.commands.registerCommand('codereason.removeReason', async () => {
+            const editor = vscode.window.activeTextEditor;
+            if (!editor) { return; }
+
+            const targetLine = editor.selection.start.line;
+            const reasons    = parseReasons(editor.document);
+            const reason     = findReasonAtLine(reasons, targetLine);
+
+            if (!reason) {
+                vscode.window.showWarningMessage('No Code Reason found on the selected line.');
+                return;
+            }
+
+            const confirm = await vscode.window.showWarningMessage(
+                `Remove the Code Reason by "${reason.author}"?`,
+                { modal: true },
+                'Remove'
+            );
+            if (confirm !== 'Remove') { return; }
+
+            const ok = await deleteReasonBlock(editor, reason);
+            if (ok) {
+                refreshAll(lensProvider);
+                vscode.window.showInformationMessage('🗑 Code Reason removed.');
+            }
+        })
+    );
+
+    // ── 4. Speak Code Reason ──────────────────────────────────────────────────
+    // VS Code extensions run in Node.js, not a browser context, so the Web
+    // Speech API is unavailable directly.  We use VS Code's built-in terminal
+    // to call a cross-platform TTS command as a safe fallback, or open a tiny
+    // webview that calls speechSynthesis in a browser context.
+    context.subscriptions.push(
+        vscode.commands.registerCommand('codereason.speakReason', async (explanationArg?: string) => {
+            const editor = vscode.window.activeTextEditor;
+
+            let text = explanationArg;
+
+            if (!text) {
+                // Called from the command palette – find reason at cursor
+                if (!editor) {
+                    vscode.window.showWarningMessage('Open a file and place the cursor on a Code Reason line first.');
+                    return;
+                }
+                const targetLine = editor.selection.start.line;
+                const reasons    = parseReasons(editor.document);
+                const reason     = findReasonAtLine(reasons, targetLine);
+                if (!reason) {
+                    vscode.window.showWarningMessage('No Code Reason found on the selected line.');
+                    return;
+                }
+                text = reason.explanation;
+            }
+
+            // Use a webview panel to run speechSynthesis in a browser context
+            const panel = vscode.window.createWebviewPanel(
+                'codeReasonSpeak',
+                '🔊 Speaking…',
+                vscode.ViewColumn.Beside,
+                { enableScripts: true },
+            );
+
+            const safeText = text.replace(/'/g, "\\'");
+
+            panel.webview.html = `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Speak</title></head>
+<body style="font-family:sans-serif;padding:24px;background:#1e1e1e;color:#d4d4d4;">
+  <h3 style="color:#9cdcfe;">🔊 Code Reason</h3>
+  <p style="font-size:14px;line-height:1.6;">${escapeHtml(text)}</p>
+  <p style="margin-top:16px;font-size:12px;color:#6a9955;">Speaking aloud…</p>
+  <script>
+    const msg = new SpeechSynthesisUtterance('${safeText}');
+    msg.rate  = 0.9;
+    msg.pitch = 1;
+    window.speechSynthesis.speak(msg);
+    msg.onend = () => {
+      document.querySelector('p:last-of-type').textContent = '✅ Done speaking.';
+    };
+  </script>
+</body>
+</html>`;
+        })
+    );
+
+    // ── Keep a stale-lens guard: re-parse on document open ───────────────────
+    context.subscriptions.push(
+        vscode.workspace.onDidOpenTextDocument(() => lensProvider.refresh()),
+    );
 }
 
 export function deactivate() {}
+
+// ── HTML escape helper (for webview content) ──────────────────────────────────
+function escapeHtml(s: string): string {
+    return s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
