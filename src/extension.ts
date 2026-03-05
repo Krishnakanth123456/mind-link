@@ -26,6 +26,9 @@ function refreshAll(lensProvider: CodeReasonCodeLensProvider) {
 export function activate(context: vscode.ExtensionContext) {
     const lensProvider = new CodeReasonCodeLensProvider();
 
+    explorerProvider = new CodeReasonProvider();
+    vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
+
     context.subscriptions.push(
         vscode.languages.registerCodeLensProvider({ scheme: 'file' }, lensProvider),
         registerHoverProvider(),
