@@ -32,7 +32,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
 
         const code = editor.document.getText(selection);
-        const suggestion = generateExplanation(code);
+        const suggestion = await generateExplanation(code);
 
         const explanation = await vscode.window.showInputBox({
             prompt: 'Edit the explanation if needed',
