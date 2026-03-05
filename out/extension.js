@@ -62,7 +62,7 @@ function activate(context) {
             return;
         }
         const code = editor.document.getText(selection);
-        const suggestion = (0, aiSuggestion_1.generateExplanation)(code);
+        const suggestion = await (0, aiSuggestion_1.generateExplanation)(code);
         const explanation = await vscode.window.showInputBox({
             prompt: 'Edit the explanation if needed',
             value: suggestion,
