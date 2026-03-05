@@ -30,11 +30,16 @@
         "title": "Generate CodeReason Report",
         "category": "CodeReason+"
       },
-      {
-        "command": "codereason.showReasons",
-        "title": "Show All Code Reasons",
-        "category": "CodeReason+"
-      }
+        {
+          "command": "codereason.showReasons",
+          "title": "Show All Code Reasons",
+          "category": "CodeReason+"
+        },
+        {
+          "command": "codereason.viewReason",
+          "title": "View Code Reason",
+          "category": "CodeReason+"
+        }
     ],
     "keybindings": [
       {
