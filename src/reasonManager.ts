@@ -23,11 +23,11 @@ import * as os from 'os';
 // ── Data shape ────────────────────────────────────────────────────────────────
 
 export interface CodeReason {
-    /** 0-based line where the opening  /*  of the block sits */
+    // 0-based line where the opening /* of the block sits
     blockStartLine: number;
-    /** 0-based line where the closing  */  of the block sits */
+    // 0-based line where the closing */ of the block sits
     blockEndLine: number;
-    /** 0-based line of the code that follows the block */
+    // 0-based line of the code that follows the block
     codeLine: number;
     author: string;
     date: string;
