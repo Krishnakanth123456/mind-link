@@ -9,16 +9,10 @@ import {
 import { CodeReasonCodeLensProvider } from './codeLensProvider';
 import { registerHoverProvider } from './hoverProvider';
 
-// ── Explorer sidebar (best-effort – skip if removed) ─────────────────────────
-let explorerProvider: { refresh(): void } | undefined;
-try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { CodeReasonProvider } = require('./explorerProvider');
-    explorerProvider = new CodeReasonProvider();
-    vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
-} catch {
-    // explorerProvider not available – continue without it
-}
+// ── Explorer sidebar ──────────────────────────────────────────────────────────
+import { CodeReasonProvider } from './explorerProvider';
+
+let explorerProvider: CodeReasonProvider | undefined;
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
