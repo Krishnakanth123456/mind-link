@@ -35,9 +35,9 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CodeReasonProvider = void 0;
 const vscode = __importStar(require("vscode"));
-const reasonManager_1 = require("./reasonManager");
 class CodeReasonProvider {
-    constructor() {
+    constructor(reasonManager) {
+        this.reasonManager = reasonManager;
         this._onDidChangeTreeData = new vscode.EventEmitter();
         this.onDidChangeTreeData = this._onDidChangeTreeData.event;
     }
@@ -47,13 +47,13 @@ class CodeReasonProvider {
     getTreeItem(element) {
         return element;
     }
-    async getChildren(_element) {
+    getChildren(_element) {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
             return [];
         }
-        const reasons = reasonManager_1.ReasonManager.parseReasons(editor.document);
-        return reasons.map(r => new CodeReasonItem(`Line ${r.line + 1} - ${r.explanation.substring(0, 30)}...`, r.explanation, r.line, vscode.TreeItemCollapsibleState.None, {
+        const reasons = this.reasonManager.getForFile(editor.document.uri.toString());
+        return reasons.map(r => new CodeReasonItem(`Line ${r.line + 1} – ${r.explanation.substring(0, 40)}${r.explanation.length > 40 ? '…' : ''}`, `${r.explanation}\n\nAuthor: ${r.author} | Date: ${r.date}`, r.line, {
             command: 'codereason.showReasons',
             title: 'Go to reason',
             arguments: [r.line]
@@ -62,17 +62,14 @@ class CodeReasonProvider {
 }
 exports.CodeReasonProvider = CodeReasonProvider;
 class CodeReasonItem extends vscode.TreeItem {
-    constructor(label, tooltip, line, collapsibleState, command) {
-        super(label, collapsibleState);
-        this.label = label;
-        this.tooltip = tooltip;
+    constructor(label, tooltip, line, command) {
+        super(label, vscode.TreeItemCollapsibleState.None);
         this.line = line;
-        this.collapsibleState = collapsibleState;
-        this.command = command;
-        this.tooltip = `${this.tooltip}`;
+        this.tooltip = tooltip;
         this.description = `L${line + 1}`;
         this.contextValue = 'reason';
-        this.iconPath = new vscode.ThemeIcon('info');
+        this.iconPath = new vscode.ThemeIcon('lightbulb');
+        this.command = command;
     }
 }
 //# sourceMappingURL=explorerProvider.js.map
