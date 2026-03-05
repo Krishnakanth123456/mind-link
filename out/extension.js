@@ -39,17 +39,7 @@ const vscode = __importStar(require("vscode"));
 const reasonManager_1 = require("./reasonManager");
 const codeLensProvider_1 = require("./codeLensProvider");
 const hoverProvider_1 = require("./hoverProvider");
-// ── Explorer sidebar (best-effort – skip if removed) ─────────────────────────
 let explorerProvider;
-try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { CodeReasonProvider } = require('./explorerProvider');
-    explorerProvider = new CodeReasonProvider();
-    vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
-}
-catch {
-    // explorerProvider not available – continue without it
-}
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function refreshAll(lensProvider) {
     lensProvider.refresh();
