@@ -35,9 +35,9 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CodeReasonProvider = void 0;
 const vscode = __importStar(require("vscode"));
+const reasonManager_1 = require("./reasonManager");
 class CodeReasonProvider {
-    constructor(reasonManager) {
-        this.reasonManager = reasonManager;
+    constructor() {
         this._onDidChangeTreeData = new vscode.EventEmitter();
         this.onDidChangeTreeData = this._onDidChangeTreeData.event;
     }
@@ -52,11 +52,11 @@ class CodeReasonProvider {
         if (!editor) {
             return [];
         }
-        const reasons = this.reasonManager.getForFile(editor.document.uri.toString());
-        return reasons.map(r => new CodeReasonItem(`Line ${r.line + 1} – ${r.explanation.substring(0, 40)}${r.explanation.length > 40 ? '…' : ''}`, `${r.explanation}\n\nAuthor: ${r.author} | Date: ${r.date}`, r.line, {
-            command: 'codereason.showReasons',
-            title: 'Go to reason',
-            arguments: [r.line]
+        const reasons = (0, reasonManager_1.parseReasons)(editor.document);
+        return reasons.map(r => new CodeReasonItem(`Line ${r.codeLine + 1} – ${r.explanation.substring(0, 40)}${r.explanation.length > 40 ? '…' : ''}`, `${r.explanation}\n\nAuthor: ${r.author} | Date: ${r.date}`, r.codeLine, {
+            command: 'codereason.viewReason',
+            title: 'View Code Reason',
+            arguments: [r.codeLine],
         }));
     }
 }
