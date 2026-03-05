@@ -1,11 +1,9 @@
 import * as vscode from 'vscode';
-import { ReasonManager } from './reasonManager';
+import { parseReasons } from './reasonManager';
 
 export class CodeReasonProvider implements vscode.TreeDataProvider<CodeReasonItem> {
     private _onDidChangeTreeData = new vscode.EventEmitter<CodeReasonItem | undefined | null | void>();
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
-
-    constructor(private readonly reasonManager: ReasonManager) {}
 
     refresh(): void {
         this._onDidChangeTreeData.fire();
@@ -19,15 +17,15 @@ export class CodeReasonProvider implements vscode.TreeDataProvider<CodeReasonIte
         const editor = vscode.window.activeTextEditor;
         if (!editor) { return []; }
 
-        const reasons = this.reasonManager.getForFile(editor.document.uri.toString());
+        const reasons = parseReasons(editor.document);
         return reasons.map(r => new CodeReasonItem(
-            `Line ${r.line + 1} – ${r.explanation.substring(0, 40)}${r.explanation.length > 40 ? '…' : ''}`,
+            `Line ${r.codeLine + 1} – ${r.explanation.substring(0, 40)}${r.explanation.length > 40 ? '…' : ''}`,
             `${r.explanation}\n\nAuthor: ${r.author} | Date: ${r.date}`,
-            r.line,
+            r.codeLine,
             {
-                command: 'codereason.showReasons',
-                title: 'Go to reason',
-                arguments: [r.line]
+                command: 'codereason.viewReason',
+                title: 'View Code Reason',
+                arguments: [r.codeLine],
             }
         ));
     }
@@ -41,10 +39,10 @@ class CodeReasonItem extends vscode.TreeItem {
         command?: vscode.Command
     ) {
         super(label, vscode.TreeItemCollapsibleState.None);
-        this.tooltip = tooltip;
+        this.tooltip   = tooltip;
         this.description = `L${line + 1}`;
         this.contextValue = 'reason';
-        this.iconPath = new vscode.ThemeIcon('lightbulb');
-        this.command = command;
+        this.iconPath  = new vscode.ThemeIcon('lightbulb');
+        this.command   = command;
     }
 }
