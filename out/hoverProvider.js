@@ -35,22 +35,20 @@ var __importStar = (this && this.__importStar) || (function () {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerHoverProvider = registerHoverProvider;
 const vscode = __importStar(require("vscode"));
-const reasonManager_1 = require("./reasonManager");
-function registerHoverProvider() {
+function registerHoverProvider(reasonManager) {
     return vscode.languages.registerHoverProvider({ scheme: 'file' }, {
         provideHover(document, position) {
-            const reasons = reasonManager_1.ReasonManager.parseReasons(document);
-            const reason = reasons.find(r => r.range.contains(position));
-            if (reason) {
-                const markdown = new vscode.MarkdownString();
-                markdown.appendMarkdown(`**CodeReason Explanation:**\n\n`);
-                markdown.appendMarkdown(`${reason.explanation}\n\n`);
-                markdown.appendMarkdown(`---\n`);
-                markdown.appendMarkdown(`*Author: ${reason.author}*\n\n`);
-                markdown.appendMarkdown(`*Date: ${reason.date}*`);
-                return new vscode.Hover(markdown);
+            const reasons = reasonManager.getForFile(document.uri.toString());
+            const reason = reasons.find(r => r.line === position.line);
+            if (!reason) {
+                return null;
             }
-            return null;
+            const md = new vscode.MarkdownString();
+            md.appendMarkdown(`**💡 CodeReason**\n\n`);
+            md.appendMarkdown(`${reason.explanation}\n\n`);
+            md.appendMarkdown(`---\n`);
+            md.appendMarkdown(`*Author: ${reason.author} | Date: ${reason.date}*`);
+            return new vscode.Hover(md);
         }
     });
 }
