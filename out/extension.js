@@ -40,6 +40,7 @@ const reasonManager_1 = require("./reasonManager");
 const explorerProvider_1 = require("./explorerProvider");
 const codeLensProvider_1 = require("./codeLensProvider");
 const aiSuggestion_1 = require("./aiSuggestion");
+const hoverProvider_1 = require("./hoverProvider");
 function activate(context) {
     // Shared in-memory store
     const reasonManager = new reasonManager_1.ReasonManager();
@@ -48,7 +49,7 @@ function activate(context) {
     vscode.window.registerTreeDataProvider('codereason-sidebar', explorerProvider);
     // CodeLens provider – shows "💡 View Code Reason" above annotated lines
     const codeLensProvider = new codeLensProvider_1.CodeReasonCodeLensProvider(reasonManager);
-    context.subscriptions.push(vscode.languages.registerCodeLensProvider({ scheme: 'file' }, codeLensProvider));
+    context.subscriptions.push(vscode.languages.registerCodeLensProvider({ scheme: 'file' }, codeLensProvider), (0, hoverProvider_1.registerHoverProvider)(reasonManager));
     // ── Command: Add Code Reason ─────────────────────────────────────────────
     const addReason = vscode.commands.registerCommand('codereason.addReason', async () => {
         const editor = vscode.window.activeTextEditor;
