@@ -85,14 +85,46 @@ function activate(context) {
         vscode.window.showInformationMessage(`✅ Code Reason saved (ID: ${reason.id})`);
     });
     // ── Command: View Reason (triggered by CodeLens click) ───────────────────
-    const viewReason = vscode.commands.registerCommand('codereason.viewReason', (reasonId) => {
-        const all = reasonManager.getAll();
-        const reason = all.find(r => r.id === reasonId);
-        if (!reason) {
-            vscode.window.showWarningMessage('Code Reason not found.');
-            return;
+    // Arguments: (reasonId: string | null, rawCode: string | null)
+    //   - reasonId provided  → show the stored CodeReason
+    //   - rawCode provided   → auto-generate an explanation on the fly
+    const viewReason = vscode.commands.registerCommand('codereason.viewReason', async (reasonId, rawCode) => {
+        let id;
+        let author;
+        let date;
+        let explanation;
+        let autoLabel = '';
+        if (reasonId) {
+            // Stored reason path
+            const reason = reasonManager.getAll().find(r => r.id === reasonId);
+            if (!reason) {
+                vscode.window.showWarningMessage('Code Reason not found.');
+                return;
+            }
+            id = reason.id;
+            author = reason.author;
+            date = reason.date;
+            explanation = reason.explanation;
         }
-        vscode.window.showInformationMessage(`Code Reason\n\nDecision ID: ${reason.id}\nAuthor: ${reason.author}\nDate: ${reason.date}\n\nExplanation: ${reason.explanation}`, { modal: true });
+        else {
+            // Auto-generate path (no stored reason for this line)
+            const code = rawCode ?? '';
+            explanation = await (0, aiSuggestion_1.generateExplanation)(code);
+            id = '(auto-generated)';
+            author = reasonManager_1.ReasonManager.getAuthor();
+            date = reasonManager_1.ReasonManager.today();
+            autoLabel = '\n\nTip: Run "Add Code Reason" to save a custom explanation.';
+        }
+        vscode.window.showInformationMessage([
+            '💡 Code Reason',
+            '',
+            `Decision ID : ${id}`,
+            `Author      : ${author}`,
+            `Date        : ${date}`,
+            '',
+            `Explanation : ${explanation}`,
+            autoLabel,
+        ].join('\n'), { modal: true });
     });
     // ── Command: Update Decision ─────────────────────────────────────────────
     const updateDecision = vscode.commands.registerCommand('codereason.updateDecision', async () => {
