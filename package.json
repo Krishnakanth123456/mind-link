@@ -1,8 +1,8 @@
 {
   "name": "codereason-plus",
   "displayName": "CodeReason+ – Developer Decision Intelligence",
-  "description": "Capture and manage the reasoning behind code decisions to reduce knowledge silos.",
-  "version": "0.1.0",
+  "description": "Attach, view, and manage reasoning behind code decisions. Reduce knowledge silos with inline comments and voice playback.",
+  "version": "0.2.0",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -21,25 +21,20 @@
         "category": "CodeReason+"
       },
       {
-        "command": "codereason.updateDecision",
-        "title": "Update Decision",
+        "command": "codereason.viewReason",
+        "title": "View Code Reason",
         "category": "CodeReason+"
       },
       {
-        "command": "codereason.generateReport",
-        "title": "Generate CodeReason Report",
+        "command": "codereason.removeReason",
+        "title": "Remove Code Reason",
         "category": "CodeReason+"
       },
-        {
-          "command": "codereason.showReasons",
-          "title": "Show All Code Reasons",
-          "category": "CodeReason+"
-        },
-        {
-          "command": "codereason.viewReason",
-          "title": "View Code Reason",
-          "category": "CodeReason+"
-        }
+      {
+        "command": "codereason.speakReason",
+        "title": "Speak Code Reason",
+        "category": "CodeReason+"
+      }
     ],
     "keybindings": [
       {
@@ -47,8 +42,38 @@
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
         "when": "editorTextFocus"
+      },
+      {
+        "command": "codereason.removeReason",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d",
+        "when": "editorTextFocus"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "codereason.addReason",
+          "group": "codereason@1",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "codereason.viewReason",
+          "group": "codereason@2",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "codereason.removeReason",
+          "group": "codereason@3",
+          "when": "editorTextFocus"
+        },
+        {
+          "command": "codereason.speakReason",
+          "group": "codereason@4",
+          "when": "editorTextFocus"
+        }
+      ]
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -69,26 +94,12 @@
     "configuration": {
       "title": "CodeReason+",
       "properties": {
-        "codereason.aiEnabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable AI-suggested explanations for code reasons."
-        },
         "codereason.siloDetection": {
           "type": "boolean",
           "default": true,
-          "description": "Warn when large functions (>20 lines) lack reasoning."
+          "description": "Warn when large functions (>20 lines) lack a Code Reason."
         }
       }
-    },
-    "menus": {
-      "editor/context": [
-        {
-          "command": "codereason.addReason",
-          "group": "navigation",
-          "when": "editorHasSelection"
-        }
-      ]
     }
   },
   "scripts": {
